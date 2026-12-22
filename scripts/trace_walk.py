@@ -8,11 +8,10 @@ Reads the Jaeger API (JAEGER_URL, default http://localhost:16686). What each att
 DEBUG_TRACE_CONTENT: docs/05-observability-reference.md, "Following one request step by step".
 """
 import json
-import os
 import sys
-import urllib.request
 
-JAEGER = os.environ.get("JAEGER_URL", "http://localhost:16686")
+from jaeger import JAEGER, trace
+
 # attributes worth reading per hop, in display order
 CONTENT = (
     "gen_ai.prompt.name", "enduser.id", "tenant_id", "role",
@@ -37,12 +36,10 @@ def main() -> None:
         print(__doc__)
         sys.exit(2)
     full, noise = "--full" in sys.argv, "--noise" in sys.argv
-    with urllib.request.urlopen(f"{JAEGER}/api/traces/{args[0]}", timeout=30) as r:
-        data = json.load(r)["data"]
-    if not data:
+    t = trace(args[0])
+    if not t:
         print("trace not found in Jaeger:", args[0])
         sys.exit(1)
-    t = data[0]
     procs = {k: v["serviceName"] for k, v in t["processes"].items()}
     spans = sorted(t["spans"], key=lambda s: s["startTime"])
     byid = {s["spanID"]: s for s in spans}

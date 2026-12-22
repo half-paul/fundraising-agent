@@ -5,7 +5,7 @@ for RAG plus LiteLLM's key and spend store.
 
 | | |
 |---|---|
-| Image | `pgvector/pgvector:0.8.6-pg16-trixie` |
+| Image | `pgvector/pgvector:0.8.7-pg16-trixie` |
 | Port | 15432 → 5432 |
 | Init | `postgres/initdb/00-create-dbs.sql` creates `litellm`, `fundraising`, `kb` (+ `vector` extension) |
 | Volume | `pgdata` |

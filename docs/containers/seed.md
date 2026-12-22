@@ -19,7 +19,7 @@ request traces.
 
 | `python seed.py ...` | Make target | Does |
 |---|---|---|
-| `all` (default) | `make seed` | `schema` → `keys` → `registry` → `index` (index failure is non-fatal: re-run `index` once `OPENAI_API_KEY` works) |
+| `all` (default) | `make seed` | `schema` → `keys` → `registry` → `index` (index failure is non-fatal: re-run `index` once `OPENROUTER_API_KEY` works) |
 | `schema` | | applies `schema.sql` to `fundraising` and `kb_schema.sql` to `kb`; upserts tenants, users, donors, donations, transactions, `ai_registry` rows from `fixtures.py` |
 | `keys` | | `GET /key/list` with the master key, then `POST /key/generate` for each missing alias with `max_budget`, `budget_duration`, `models`, `metadata.tenant` |
 | `index` | | embeds each doc as one chunk via `POST litellm/embeddings` (`text-embedding-3-small`, `seed-indexer` key) and upserts into `kb.chunks` with tenant and classification from `fixtures.DOCS` |
@@ -67,7 +67,7 @@ seed done in 6.3s
 
 ### Failure example
 
-`seed.index FAILED (non-fatal): AuthenticationError: ...` when `OPENAI_API_KEY` is missing or invalid behind LiteLLM.
+`seed.index FAILED (non-fatal): AuthenticationError: ...` when `OPENROUTER_API_KEY` is missing or invalid behind LiteLLM.
 Everything else is seeded; `search_kb` returns zero chunks until `docker compose run --rm seed python seed.py index` succeeds.
 
 ## gate (`profile: gate`)

@@ -6,7 +6,7 @@ that `seed` pushes at runtime. The runtime enforces the decisions and fails clos
 
 | | |
 |---|---|
-| Image | `openpolicyagent/opa:1.20.2` |
+| Image | `openpolicyagent/opa:1.23.3` |
 | Port | none on the host (security review F3). Query via `make opa-query INPUT='...'` (runs inside `agent-runtime` with its token) or `make opa-data PATH=...` (inside `seed`) |
 | Command | `opa run --server --addr :8181 --authentication=token --authorization=basic --config-file /config/opa-config.yaml /policies /data /opa-tokens/tokens.json` |
 | Mounts | `policy/authz.rego`, `policy/system_authz.rego` (read-only), `policy/opa-config.yaml`, `policy/data/` (`roles.json`, `registry.json`), compose config `opa_tokens` rendered from `.env` (`OPA_TOKEN_RUNTIME`, `OPA_TOKEN_SEED`) |

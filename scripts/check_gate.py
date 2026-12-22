@@ -12,7 +12,8 @@ import sys
 import time
 import urllib.request
 
-JAEGER = "http://localhost:16686"
+from jaeger import trace
+
 PHOENIX = "http://localhost:16006"
 
 
@@ -24,8 +25,8 @@ def get(url: str):
 def check_jaeger(trace_id: str) -> bool:
     for _ in range(20):
         try:
-            data = get(f"{JAEGER}/api/traces/{trace_id}")
-            if data.get("data"):
+            t = trace(trace_id)
+            if t:
                 break
         except Exception:
             pass
@@ -33,7 +34,6 @@ def check_jaeger(trace_id: str) -> bool:
     else:
         print("JAEGER: trace not found")
         return False
-    t = data["data"][0]
     procs = t["processes"]
     spans = t["spans"]
     by_id = {s["spanID"]: s for s in spans}

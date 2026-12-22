@@ -12,7 +12,7 @@ help:
 	@echo "make test-tools    data tools end to end: fundraising-api endpoints, NeMo rail regression, runtime tool loop (calls gpt-4o-mini)"
 	@echo "make evals         agent evaluation suite: 14 named scenarios (Phase 12) + metrics report; run with DEBUG_PANEL=on for full coverage"
 	@echo "make test-fail-closed   same plus stop/start of opa and guardrail services"
-	@echo "make nemo-why TEXT='...' [RAIL=output]   NeMo judge verdict + one-line reason for a text"
+	@echo "make nemo-why TEXT='...' [RAIL=retrieved|output]   NeMo judge verdict + one-line reason for a text"
 	@echo "make registry-flip TOOL=get_donation APPROVED=false | make registry-reset"
 	@echo "make up-gate / gate / check-gate TRACE_ID=..   hour-one risk gate only"
 	@echo "make ps / logs / down / clean"
@@ -47,7 +47,7 @@ trace:
 	python3 scripts/trace_walk.py $(TRACE_ID) $(ARGS)
 
 opa-test:
-	docker run --rm -v "$(PWD)/policy:/policy:ro" openpolicyagent/opa:1.20.2 test /policy/authz.rego /policy/authz_test.rego /policy/system_authz.rego /policy/system_authz_test.rego -v
+	docker run --rm -v "$(PWD)/policy:/policy:ro" openpolicyagent/opa:1.23.3 test /policy/authz.rego /policy/authz_test.rego /policy/system_authz.rego /policy/system_authz_test.rego -v
 
 # OPA is token-authenticated and not on the host. Ask it from inside the runtime (decision) or the seed job (data).
 #   make opa-query INPUT='{"stage":"tool","tool":"get_donation","subject":{"sub":"finance.b@charity-b.test","role":"Finance","tenant_id":"tenant-b"},"resource":{"tenant_id":"tenant-a"}}'
@@ -63,7 +63,9 @@ nemo-why:
 	$(COMPOSE) exec -T nemo-guardrails python - '$(RAIL)' "$$TEXT" < scripts/nemo_why.py
 
 test: opa-test
+	python3 scripts/jaeger.py
 	python3 scripts/test_limits.py
+	python3 scripts/test_moderation.py
 	python3 scripts/test_memory.py
 	python3 scripts/test_traces.py
 	python3 scripts/test_tools.py --no-llm

@@ -3,7 +3,7 @@
 The donation-platform AI control plane described in
 `../02_Donation_AI_Control_Plane_POC_Design.md` (design) and drawn in
 `../diagrams/01-ai-control-plane-placement.mmd` (topology). Real gateway (LiteLLM), real policy
-engine (OPA), real guardrails (NVIDIA NeMo Guardrails self-check rails + prompt-injection classifier + OpenAI moderation, Presidio for PII), real providers (OpenAI, Anthropic via OpenRouter),
+engine (OPA), real guardrails (NVIDIA NeMo Guardrails self-check rails + prompt-injection classifier + Llama Guard moderation, Presidio for PII), real providers (OpenAI and Anthropic models via OpenRouter),
 real RAG (pgvector), one trace per request in Jaeger and Phoenix.
 
 ## Status (2026-09-06)
@@ -27,14 +27,15 @@ Known limitations (honest, on purpose):
 - **Guardrails stack (LLM Guard, an archived project, removed).** `services/guardrails` orchestrates three layers and
   emits a span per layer: (1) **NVIDIA NeMo Guardrails** (`nemo-guardrails` container, `/v1/checks`): `self check
   input` on user prompts and on every retrieved chunk, `self check output` on drafts, plus YARA `injection detection`;
-  the judge is `gpt-4o-mini` reached through LiteLLM with the `guardrails` virtual key, so every judge call is keyed,
+  each stage has its own judge (`JUDGE_INPUT_MODEL`, `JUDGE_RETRIEVED_MODEL`, `JUDGE_OUTPUT_MODEL`, any OpenRouter model,
+  default `openrouter/openai/gpt-4o-mini`) reached through LiteLLM with the `guardrails` virtual key, so every judge call is keyed,
   budgeted and traced (`nemo-guardrails → litellm` spans nest under `guardrail.nemo`). Prompts and rails live in
   `services/nemo-guardrails/config/aicp/` (bind-mounted; edit, then `docker compose restart nemo-guardrails`).
   (2) A prompt-injection classifier, default `meta-llama/Llama-Prompt-Guard-2-86M` (gated: accept the licence, set
   `HF_TOKEN`; otherwise falls back to the open `protectai/deberta-v3-base-prompt-injection-v2` and says so on
-  `/healthz` and on every span). (3) OpenAI `omni-moderation-latest` on output, also via LiteLLM. The regex filter
+  `/healthz` and on every span). (3) Llama Guard 4 (route `moderation`) on output, also via LiteLLM. The regex filter
   layer (`rules.py`) is off by default; `RULES_LAYER=on` adds it back as deterministic defense in depth. Every hit is
-  named (`nemo:self check input`, `classifier:INJECTION`, `moderation:violence`, `rule:tool_coercion`).
+  named (`nemo:self check input`, `classifier:INJECTION`, `moderation:S1`, `rule:tool_coercion`).
 - **Cost and latency of LLM-judged rails.** Each NeMo check is one small model call (~0.45 s, ~20 output tokens);
   an assistant request adds one input check, one per retrieved chunk (4), and one output check. Scenario 1 runs in
   ~2.8 s end to end on `gpt-4o-mini`. Judge verdicts are not deterministic; the classifier and moderation layers are
@@ -82,7 +83,7 @@ Closed in this round (each with a test in `scripts/test_tools.py` or `scripts/te
 
 Still open: F4 (shared `poc` DB role, no RLS), F7 (guardrails auth fail-open when token empty; host ports), F8 (classifier
 truncation), F9 (prompts approved globally), F10 (identity stand-in, known limitation), F11 (`.env` values equal to
-`.env.example`), F13 (no lockfile / hash pinning; `presidio:latest`).
+`.env.example`), F13 (no lockfile / hash pinning).
 
 ## Data tools (donations, transactions, donors)
 
@@ -141,7 +142,7 @@ Chat console: http://localhost:18080/ui (pick a user, type a prompt; every reply
 Step-by-step testing and monitoring guide (ad-hoc requests, OPA queries, Jaeger/Phoenix/SIEM/log views): `RUNBOOK.md`.
 
 ```bash
-cp .env.example .env            # fill OPENAI_API_KEY and OPENROUTER_API_KEY
+cp .env.example .env            # fill OPENROUTER_API_KEY
 make up                          # build + start 13 services; guardrails downloads its classifier (~0.7 GB) on first start
 make seed                        # schema, LiteLLM virtual keys, registry -> OPA, embed 10 docs via the gateway
 make demo                        # scenarios 0-9, prints Jaeger/Phoenix links per scenario
@@ -189,11 +190,11 @@ Host ports are offset because another local stack already binds 5432 / 8080 / 81
 | nemo-guardrails | 18010 | | |
 | presidio-analyzer | 15001 | presidio-anonymizer | 15002 |
 
-## Pinned images (2026-09-06; phoenix bumped 2026-09-12)
+## Pinned images (2026-12-21)
 
-pgvector `0.8.6-pg16-trixie` · otel-collector-contrib `0.160.0` · jaeger `2.20.0` · phoenix `version-20.16.0` ·
-litellm `v1.100.0` · opa `1.20.2` · nemoguardrails `0.24.0` (own image) · guardrails (own image: torch CPU + transformers) · presidio analyzer/anonymizer `latest` (mcr; pin when
-a numbered tag appears in the manifest).
+pgvector `0.8.7-pg16-trixie` · otel-collector-contrib `0.167.0` · jaeger `2.23.0` · phoenix `version-23.2.0` ·
+litellm `v1.114.2` · opa `1.23.3` · nemoguardrails `0.25.0` (own image) · guardrails (own image: torch CPU + transformers) · presidio analyzer/anonymizer `2.2.362`
+(mcr; newest numbered tag published there).
 
 ## Requirements
 
@@ -204,7 +205,7 @@ Presidio 1.5 GB / 512 MB). First guardrails start downloads the classifier into 
 
 ```
 docker-compose.yml           12 services + seed + gate profiles
-gateway/litellm-config.yaml  models (OpenAI, Claude via OpenRouter, commented Anthropic-direct + Bedrock swaps), otel callback
+gateway/litellm-config.yaml  models (all via OpenRouter, commented Anthropic-direct + Bedrock swaps), otel callback
 policy/                      authz.rego (+tests), system_authz.rego (OPA API authz, +tests), opa-config.yaml, data/roles.json, data/registry.json (generated)
 services/guardrails/        app.py (scan API, layer spans: nemo, classifier, moderation), rules.py (opt-in regex filters), Dockerfile
 services/nemo-guardrails/   Dockerfile + config/aicp/{config.yml,prompts.yml} (NeMo rails config, mounted read-only)

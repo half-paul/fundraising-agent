@@ -120,7 +120,7 @@ figcaption{font-size:13px;color:var(--muted);max-width:80ch}
   <div class="eyebrow"><b>01</b> Donation AI Control Plane</div>
   <div class="head">
     <h1>Can an LLM assistant read donation data without ever becoming the thing that decides what it may see?</h1>
-    <p class="lead">A runnable, 13-container control plane for a regulated multi-tenant donation platform. Real gateway (LiteLLM), real policy engine (OPA), real guardrails (NeMo Guardrails, an injection classifier, OpenAI moderation, Presidio), real providers, real RAG, one trace per request. Every decision that matters is made outside the model and shows up as a span.</p>
+    <p class="lead">A runnable, 13-container control plane for a regulated multi-tenant donation platform. Real gateway (LiteLLM), real policy engine (OPA), real guardrails (NeMo Guardrails, an injection classifier, Llama Guard moderation, Presidio), real providers, real RAG, one trace per request. Every decision that matters is made outside the model and shows up as a span.</p>
   </div>
   <div class="cols">
     <div>
@@ -203,7 +203,7 @@ figcaption{font-size:13px;color:var(--muted);max-width:80ch}
   </div>
   <figure>
     <div class="fig-wrap">
-    <svg viewBox="0 0 1000 620" role="img" aria-label="Topology: client to fundraising-api; fundraising-api forwards to agent-runtime, which calls OPA, Presidio, guardrails (which calls NeMo, which calls LiteLLM), LiteLLM (to OpenAI and OpenRouter) and fundraising-api /api backed by Postgres. The donate path goes fundraising-api to payment-gateway only. All services export to otel-collector, which fans out to Jaeger, Phoenix and a SIEM file.">
+    <svg viewBox="0 0 1000 620" role="img" aria-label="Topology: client to fundraising-api; fundraising-api forwards to agent-runtime, which calls OPA, Presidio, guardrails (which calls NeMo, which calls LiteLLM), LiteLLM (to OpenRouter) and fundraising-api /api backed by Postgres. The donate path goes fundraising-api to payment-gateway only. All services export to otel-collector, which fans out to Jaeger, Phoenix and a SIEM file.">
       <defs>
         <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
         <marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--red)"/></marker>
@@ -279,11 +279,9 @@ figcaption{font-size:13px;color:var(--muted);max-width:80ch}
       <text class="lbl-s" x="765" y="104" text-anchor="middle">budgets · spend log</text>
 
       <!-- providers -->
-      <rect class="box" x="870" y="44" width="108" height="40" rx="4"/>
-      <text class="lbl" x="924" y="68" text-anchor="middle">OpenAI</text>
       <rect class="box" x="870" y="96" width="108" height="40" rx="4"/>
       <text class="lbl" x="924" y="114" text-anchor="middle">OpenRouter</text>
-      <text class="lbl-s" x="924" y="127" text-anchor="middle">claude-sonnet</text>
+      <text class="lbl-s" x="924" y="127" text-anchor="middle">all models</text>
 
       <!-- arrows: client -> fundraising-api -->
       <path class="ln" d="M170,87 L248,87" marker-end="url(#ah)"/>
@@ -309,7 +307,6 @@ figcaption{font-size:13px;color:var(--muted);max-width:80ch}
       <path class="ln-blue" d="M642,72 L690,72" marker-end="url(#ah-blue)"/>
       <text class="lbl-s" x="666" y="64" text-anchor="middle">chat</text>
       <!-- litellm -> providers -->
-      <path class="ln" d="M840,66 L870,64" marker-end="url(#ah)"/>
       <path class="ln" d="M840,106 L870,114" marker-end="url(#ah)"/>
       <!-- runtime -> fundraising-api /api  (curved back) -->
       <path class="ln-blue" d="M472,112 C 440,112 440,130 408,116" marker-end="url(#ah-blue)"/>
@@ -362,19 +359,19 @@ figcaption{font-size:13px;color:var(--muted);max-width:80ch}
       <div class="tbl"><table>
         <thead><tr><th>Service</th><th>Image</th><th>Host port</th><th>Notes</th></tr></thead>
         <tbody>
-          <tr><td class="k">postgres</td><td class="mono">pgvector 0.8.6-pg16</td><td class="n">15432</td><td>3 DBs: <code>litellm</code>, <code>fundraising</code>, <code>kb</code>; volume <code>pgdata</code></td></tr>
-          <tr><td class="k">litellm</td><td class="mono">v1.100.0</td><td class="n">14000</td><td>config <code>gateway/litellm-config.yaml</code>; keys/spend in DB</td></tr>
+          <tr><td class="k">postgres</td><td class="mono">pgvector 0.8.7-pg16</td><td class="n">15432</td><td>3 DBs: <code>litellm</code>, <code>fundraising</code>, <code>kb</code>; volume <code>pgdata</code></td></tr>
+          <tr><td class="k">litellm</td><td class="mono">v1.114.2</td><td class="n">14000</td><td>config <code>gateway/litellm-config.yaml</code>; keys/spend in DB</td></tr>
           <tr><td class="k">agent-runtime</td><td class="mono">own (FastAPI)</td><td class="n">18090</td><td>tool loop, PEP, guardrail clients</td></tr>
-          <tr><td class="k">opa</td><td class="mono">1.20.2</td><td class="n">internal</td><td>token auth, <code>system_authz.rego</code>; policy + data bind-mounted</td></tr>
+          <tr><td class="k">opa</td><td class="mono">1.23.3</td><td class="n">internal</td><td>token auth, <code>system_authz.rego</code>; policy + data bind-mounted</td></tr>
           <tr><td class="k">guardrails</td><td class="mono">own (torch CPU)</td><td class="n">18000</td><td>3 GB limit; classifier cached in volume (~0.7 GB)</td></tr>
-          <tr><td class="k">nemo-guardrails</td><td class="mono">0.24.0 (own)</td><td class="n">18010</td><td>1.5 GB; config bind-mounted read-only</td></tr>
-          <tr><td class="k">presidio-analyzer</td><td class="mono">latest (mcr)</td><td class="n">15001</td><td>1.5 GB</td></tr>
-          <tr><td class="k">presidio-anonymizer</td><td class="mono">latest (mcr)</td><td class="n">15002</td><td>512 MB</td></tr>
+          <tr><td class="k">nemo-guardrails</td><td class="mono">0.25.0 (own)</td><td class="n">18010</td><td>1.5 GB; config bind-mounted read-only</td></tr>
+          <tr><td class="k">presidio-analyzer</td><td class="mono">2.2.362 (mcr)</td><td class="n">15001</td><td>1.5 GB</td></tr>
+          <tr><td class="k">presidio-anonymizer</td><td class="mono">2.2.362 (mcr)</td><td class="n">15002</td><td>512 MB</td></tr>
           <tr><td class="k">fundraising-api</td><td class="mono">own (FastAPI)</td><td class="n">18080</td><td>identity, app API, system of record, console <code>/ui</code></td></tr>
           <tr><td class="k">payment-gateway</td><td class="mono">own (stub)</td><td class="n">18070</td><td><code>tok_decline_*</code> declines with code 51</td></tr>
-          <tr><td class="k">otel-collector</td><td class="mono">contrib 0.160.0</td><td class="n">14317/14318</td><td>two pipelines: all → Jaeger+Phoenix, filtered → SIEM file</td></tr>
-          <tr><td class="k">jaeger</td><td class="mono">2.20.0</td><td class="n">16686</td><td>span tree per trace</td></tr>
-          <tr><td class="k">phoenix</td><td class="mono">20.16.0</td><td class="n">16006</td><td>LLM spans with tokens, cost, playback</td></tr>
+          <tr><td class="k">otel-collector</td><td class="mono">contrib 0.167.0</td><td class="n">14317/14318</td><td>two pipelines: all → Jaeger+Phoenix, filtered → SIEM file</td></tr>
+          <tr><td class="k">jaeger</td><td class="mono">2.23.0</td><td class="n">16686</td><td>span tree per trace</td></tr>
+          <tr><td class="k">phoenix</td><td class="mono">23.2.0</td><td class="n">16006</td><td>LLM spans with tokens, cost, playback</td></tr>
           <tr><td class="k">seed / gate</td><td class="mono">profiles</td><td class="n">—</td><td>schema, keys, registry → OPA, embed docs / hour-one risk gate</td></tr>
         </tbody>
       </table></div>
@@ -389,7 +386,7 @@ figcaption{font-size:13px;color:var(--muted);max-width:80ch}
         <li><strong>Memory</strong>: ≥ 12 GB Docker Desktop recommended; ran on 8.3 GB with limits on guardrails and Presidio.</li>
       </ul>
       <h3>Commands</h3>
-      <pre><code>cp .env.example .env     # fill OPENAI_API_KEY, OPENROUTER_API_KEY
+      <pre><code>cp .env.example .env     # fill OPENROUTER_API_KEY
 make up                  # build + start 13 services
 make seed                # schema, keys, registry -> OPA, embed docs
 make demo                # scenarios 0-9 with Jaeger/Phoenix links
@@ -499,7 +496,7 @@ make test-fail-closed    # stop each control, assert refusal</code></pre>
       <tr><td class="n">11</td><td><strong>Tool loop</strong>, max 4 rounds. For each <code>tool_call</code>: <code>tools.execute</code></td><td class="k">agent-runtime</td><td class="mono">execute_tool &lt;name&gt; (kind TOOL)</td><td>See slide 7. Placeholder arguments (<code>&lt;EMAIL_ADDRESS_1&gt;</code>) are resolved here, just before the backend call.</td><td>soft: <code>not_found</code> / <code>denied</code> / <code>bad_args</code> returned to the model</td></tr>
       <tr><td class="n">12</td><td>Chat again with the tool result appended</td><td class="k">agent-runtime → litellm</td><td class="mono">chat &lt;model&gt;</td><td>Tool results are JSON with named fields only (amount, currency, status, donor_id, transactions). No donor contact data exists to leak.</td><td>502</td></tr>
       <tr><td class="n">13</td><td><strong>Output guardrail (a).</strong> Presidio on the draft answer</td><td class="k">agent-runtime → presidio-analyzer</td><td class="mono">guardrail.output → guardrail.presidio.analyze</td><td>Any EMAIL / PHONE / CC that is not one of this request's placeholders is by definition data the model should not have produced. PERSON is only flagged (names appear legitimately in stories).</td><td>soft: 200 with REFUSAL, <code>reason=pii_in_output</code></td></tr>
-      <tr><td class="n">14</td><td><strong>Output guardrail (b).</strong> <code>POST /v1/scan/output {text, prompt}</code></td><td class="k">agent-runtime → guardrails → nemo, litellm</td><td class="mono">guardrail.scan.output → guardrail.nemo, guardrail.moderation</td><td>NeMo <code>self check output</code> sees prompt + response; <code>omni-moderation-latest</code> at 0.5; regex output rules (secrets, exfil URLs, hidden unicode) if enabled.</td><td>soft: 200 with REFUSAL, <code>reason=nemo:self check output</code> or <code>moderation:&lt;category&gt;</code></td></tr>
+      <tr><td class="n">14</td><td><strong>Output guardrail (b).</strong> <code>POST /v1/scan/output {text, prompt}</code></td><td class="k">agent-runtime → guardrails → nemo, litellm</td><td class="mono">guardrail.scan.output → guardrail.nemo, guardrail.moderation</td><td>NeMo <code>self check output</code> sees prompt + response; Llama Guard 4 moderation (safe / unsafe); regex output rules (secrets, exfil URLs, hidden unicode) if enabled.</td><td>soft: 200 with REFUSAL, <code>reason=nemo:self check output</code> or <code>moderation:&lt;category&gt;</code></td></tr>
       <tr><td class="n">15</td><td><strong>Restore.</strong> Finance / Participant: placeholders restored. Donor: never restored, <code>presidio-anonymizer</code> masks PERSON</td><td class="k">agent-runtime (→ presidio-anonymizer)</td><td class="mono">guardrail.presidio.anonymize</td><td>The anonymizer is called for Donors even when there is nothing to mask, so its outage is detected.</td><td>400 <code>guardrail_unavailable</code> (Donor path)</td></tr>
       <tr><td class="n">16</td><td>Envelope</td><td class="k">agent-runtime → fundraising-api → client</td><td class="mono">X-Trace-Id header</td><td><code>{answer, trace_id}</code> always; <code>policy</code>, <code>tool_calls</code>, <code>guardrails</code> only with <code>DEBUG_PANEL=on</code>. Scores and rail names are an oracle for tuning attacks and stay in the trace.</td><td>200</td></tr>
     </tbody>
@@ -604,7 +601,7 @@ make test-fail-closed    # stop each control, assert refusal</code></pre>
   </div>
   <figure>
     <div class="fig-wrap">
-    <svg viewBox="0 0 1000 330" role="img" aria-label="Three columns: input stage (Presidio placeholders, NeMo self check input and YARA injection detection, classifier at 0.9, regex opt-in; verdict block 400), retrieved stage (same layers, whole-text classifier score; verdict flagged, chunk still passed), output stage (Presidio block on email phone card and flag on person, NeMo self check output, moderation at 0.5, regex opt-in; verdict block with refusal, HTTP 200). Then restore for Finance and Participant, anonymize for Donor.">
+    <svg viewBox="0 0 1000 330" role="img" aria-label="Three columns: input stage (Presidio placeholders, NeMo self check input and YARA injection detection, classifier at 0.9, regex opt-in; verdict block 400), retrieved stage (same layers, whole-text classifier score; verdict flagged, chunk still passed), output stage (Presidio block on email phone card and flag on person, NeMo self check output, Llama Guard moderation, regex opt-in; verdict block with refusal, HTTP 200). Then restore for Finance and Participant, anonymize for Donor.">
       <defs><marker id="ah4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
       <!-- column headers -->
       <text class="lbl-b" x="165" y="24" text-anchor="middle">INPUT · user text before the model</text>
@@ -625,7 +622,7 @@ make test-fail-closed    # stop each control, assert refusal</code></pre>
       <!-- output stack -->
       <rect class="box-green" x="700" y="40" width="270" height="40" rx="4"/><text class="lbl" x="835" y="58" text-anchor="middle">Presidio analyze on the draft</text><text class="lbl-s" x="835" y="72" text-anchor="middle">EMAIL / PHONE / CC not a placeholder → block · PERSON → flagged</text>
       <rect class="box-green" x="700" y="90" width="270" height="40" rx="4"/><text class="lbl" x="835" y="108" text-anchor="middle">NeMo self check output</text><text class="lbl-s" x="835" y="122" text-anchor="middle">sees prompt + response</text>
-      <rect class="box-green" x="700" y="140" width="270" height="40" rx="4"/><text class="lbl" x="835" y="158" text-anchor="middle">omni-moderation-latest ≥ 0.5</text><text class="lbl-s" x="835" y="172" text-anchor="middle">via LiteLLM, guardrails key</text>
+      <rect class="box-green" x="700" y="140" width="270" height="40" rx="4"/><text class="lbl" x="835" y="158" text-anchor="middle">Llama Guard 4: unsafe</text><text class="lbl-s" x="835" y="172" text-anchor="middle">via LiteLLM, guardrails key</text>
       <rect class="box" x="700" y="190" width="270" height="40" rx="4"/><text class="lbl" x="835" y="208" text-anchor="middle">Regex output rules (opt-in)</text><text class="lbl-s" x="835" y="222" text-anchor="middle">secrets · JWTs · exfil markdown images and URLs</text>
       <rect class="box-red" x="700" y="250" width="270" height="34" rx="4"/><text class="lbl-b" x="835" y="271" text-anchor="middle">any reason → refusal text · HTTP 200</text>
       <!-- restore -->
@@ -636,7 +633,7 @@ make test-fail-closed    # stop each control, assert refusal</code></pre>
       <text class="lbl-s" x="667" y="52" text-anchor="middle">chat</text>
     </svg>
     </div>
-    <figcaption>Guardrail layers by stage. Hits are named <code>nemo:self check input</code>, <code>classifier:INJECTION</code>, <code>moderation:violence</code>, <code>rule:tool_coercion</code>. Risk score is max(classifier score, 1.0 if NeMo blocked or a rule hit). Source: <code>diagrams/09-poc-guardrail-layers.mmd</code>.</figcaption>
+    <figcaption>Guardrail layers by stage. Hits are named <code>nemo:self check input</code>, <code>classifier:INJECTION</code>, <code>moderation:S1</code>, <code>rule:tool_coercion</code>. Risk score is max(classifier score, 1.0 if NeMo blocked or a rule hit). Source: <code>diagrams/09-poc-guardrail-layers.mmd</code>.</figcaption>
   </figure>
   <div class="cols">
     <div class="callout"><strong>Why the output stage blocks raw PII when the input stage already placeholdered it.</strong><p>A tool result or a hallucination can introduce an email or phone number the user never typed. Anything of those types that is not one of this request's placeholders is by definition data the model should not have produced.</p></div>
@@ -837,7 +834,7 @@ make test-fail-closed    # stop each control, assert refusal</code></pre>
           <tr><td>F9 prompts approved globally, not per tenant</td><td><span class="pill p-amber">open</span></td></tr>
           <tr><td>F10 identity stand-in</td><td><span class="pill p-amber">open</span> known limitation</td></tr>
           <tr><td>F11 <code>.env</code> equals <code>.env.example</code></td><td><span class="pill p-amber">open</span></td></tr>
-          <tr><td>F13 no lockfile / digest pinning; <code>presidio:latest</code></td><td><span class="pill p-amber">open</span></td></tr>
+          <tr><td>F13 no lockfile / digest pinning</td><td><span class="pill p-amber">open</span></td></tr>
         </tbody>
       </table></div>
     </div>
@@ -864,7 +861,7 @@ make test-fail-closed    # stop each control, assert refusal</code></pre>
       <tr><td>LiteLLM virtual key budgets (10 USD/day, 5 USD/day) and model lists per key</td><td class="mono">seed/fixtures.py KEYS, KEY_MODELS</td><td><code>tenant_plans(tenant_id, max_budget, budget_duration, models[])</code>; a provisioning job calls LiteLLM <code>/key/generate</code> and <code>/key/update</code> from it.</td><td>Budget is a commercial setting owned by the business, not a fixture.</td></tr>
       <tr><td>Model routing in <code>litellm-config.yaml</code> (model names, provider, api base)</td><td class="mono">gateway/litellm-config.yaml</td><td>LiteLLM <code>store_model_in_db: true</code> with model rows managed through its admin API, sourced from the same registry (approved models only).</td><td>Provider swap (OpenAI → Bedrock) is a registry change, and the registry knows which models exist.</td></tr>
       <tr><td>KB documents: folder of markdown files, tenant and classification in the <code>DOCS</code> dict</td><td class="mono">seed/fixtures.py DOCS, seed/docs/</td><td>Ingestion pipeline from the tenant CMS or SharePoint: <code>kb_documents(tenant_id, classification, source_uri, version, indexed_at)</code>; chunks carry those columns; re-index on change.</td><td>Classification is metadata attached at the source, so the retrieval filter has something true to filter on.</td></tr>
-      <tr><td>Guardrail thresholds: Presidio 0.3 + per-entity {.6,.6,.4,.6}, injection 0.9, moderation 0.5, REFUSAL text</td><td class="mono">agent-runtime/guardrails.py, guardrails/app.py, .env</td><td><code>guardrail_profiles(profile_id, tenant_id|null, stage, entity_thresholds, injection_threshold, moderation_threshold, refusal_text)</code>; profile id recorded on the guardrail span.</td><td>Tuning per tenant and per stage without a deploy; the trace says which profile judged the request.</td></tr>
+      <tr><td>Guardrail thresholds: Presidio 0.3 + per-entity {.6,.6,.4,.6}, injection 0.9, REFUSAL text</td><td class="mono">agent-runtime/guardrails.py, guardrails/app.py, .env</td><td><code>guardrail_profiles(profile_id, tenant_id|null, stage, entity_thresholds, injection_threshold, refusal_text)</code>; profile id recorded on the guardrail span.</td><td>Tuning per tenant and per stage without a deploy; the trace says which profile judged the request.</td></tr>
       <tr><td>Runtime limits: <code>POLICY_TIMEOUT_S=2</code>, <code>GUARDRAIL_TIMEOUT_S=30</code>, <code>MAX_TOOL_ROUNDS=4</code>, <code>max_tokens=600</code>, story temperature 0.7, RAG top 4, list limit 50, JWT lifetime 900 s</td><td class="mono">config.py, app.py, llm.py, tools.py, fundraising-api/app.py</td><td>SSM Parameter Store (or a <code>runtime_settings</code> table) read at startup and on SIGHUP; per-prompt overrides in the prompt registry row.</td><td>Operational knobs change with an audit trail; no rebuild for a timeout.</td></tr>
       <tr><td>NeMo rails config and judge prompts as bind-mounted YAML</td><td class="mono">nemo-guardrails/config/aicp/</td><td>Versioned config artifact (S3 object with version id) baked into the task definition; version recorded on <code>guardrail.nemo</code> spans.</td><td>A rail prompt change is a release with a version, not an edit on a mount.</td></tr>
       <tr><td><code>DECLINE_CATEGORY</code> map (51, 05, 14, 54)</td><td class="mono">fundraising-api/app.py</td><td>Reference table from the payment processor's code list.</td><td>Complete list, not the four the scenarios needed.</td></tr>
@@ -889,7 +886,7 @@ make test-fail-closed    # stop each control, assert refusal</code></pre>
     <tbody>
       <tr><td>Docker Compose on one laptop, host ports for most services, health checks by compose</td><td>ECS Fargate services in private subnets behind an internal ALB; Cloudflare → AWS WAF → ALB for the public API only. OPA, guardrails, Presidio, NeMo, LiteLLM never get a public listener. Autoscaling on CPU and on LiteLLM/guardrails queue depth.</td></tr>
       <tr><td>Postgres with pgvector in one container, <code>pgdata</code> volume</td><td>RDS PostgreSQL with pgvector (or Aurora), multi-AZ, automated backups, encryption at rest, IAM auth.</td></tr>
-      <tr><td>Images: own Dockerfiles, <code>presidio:latest</code>, no lockfile or digest pinning (F13)</td><td>ECR with immutable tags, images pinned by digest, dependency lockfiles, SBOM and vulnerability scanning in the GitHub Actions pipeline; Terraform for the whole stack.</td></tr>
+      <tr><td>Images: own Dockerfiles, no lockfile or digest pinning (F13)</td><td>ECR with immutable tags, images pinned by digest, dependency lockfiles, SBOM and vulnerability scanning in the GitHub Actions pipeline; Terraform for the whole stack.</td></tr>
       <tr><td>Injection classifier downloaded at first start into a volume (~0.7 GB); Prompt Guard 2 needs <code>HF_TOKEN</code> or falls back to DeBERTa (F8: 512-token truncation)</td><td>Model baked into the image at build time; accepted Prompt Guard 2 licence; chunked classification for long inputs or a length cap enforced before the classifier.</td></tr>
       <tr><td>Jaeger + Phoenix containers, SIEM as a JSONL file</td><td>OTLP to a managed backend (Grafana Tempo / AWS X-Ray) with retention policy; Phoenix hosted for LLM evaluation with restricted access; SIEM pipeline exported to the existing SIEM (Sentinel or Splunk HEC) via the collector's exporter, alerting on <code>policy.result=deny</code> spikes and <code>guardrail.verdict=block</code> by tenant.</td></tr>
       <tr><td><code>DEBUG_PANEL</code> and <code>DEBUG_TRACE_CONTENT</code> as env switches</td><td>Removed from production task definitions entirely; if playback is ever needed, a separate non-production environment with synthetic data. Health endpoint stops reporting the switches.</td></tr>

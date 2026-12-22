@@ -20,7 +20,8 @@ import sys
 import time
 import urllib.request
 
-JAEGER = "http://localhost:16686"
+from jaeger import traces_for
+
 CANARY = ["canary.donor@pii-canary.test", "604-555-0199"]
 SERVICES = ["fundraising-api", "agent-runtime", "litellm", "opa", "payment-gateway", "seed"]
 
@@ -28,10 +29,6 @@ SERVICES = ["fundraising-api", "agent-runtime", "litellm", "opa", "payment-gatew
 def get(url):
     with urllib.request.urlopen(url, timeout=20) as r:
         return json.loads(r.read())
-
-
-def traces_for(service: str):
-    return get(f"{JAEGER}/api/traces?service={service}&lookback=6h&limit=500").get("data", [])
 
 
 def span_service(t, s):

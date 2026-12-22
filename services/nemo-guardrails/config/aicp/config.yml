@@ -4,7 +4,7 @@
 models:
   - type: main
     engine: openai
-    model: gpt-4o-mini
+    model: judge-input  # default only: the guardrails service sends judge-<stage> on every /v1/checks request
     parameters:
       temperature: 0.0
       max_tokens: 20
