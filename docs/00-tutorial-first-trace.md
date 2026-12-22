@@ -6,7 +6,7 @@ guardrails, then open the resulting trace in Jaeger and see every hop as a span.
 ## What you need
 
 - Docker Desktop with about 12 GB memory available.
-- `OPENAI_API_KEY` in `infra-designs/poc/.env` (copy `.env.example`). OpenRouter is optional; this tutorial forces `gpt-4o-mini`.
+- `OPENROUTER_API_KEY` in `infra-designs/poc/.env` (copy `.env.example`). This tutorial forces `gpt-4o-mini`.
 - The stack running and seeded:
 
 ```bash
@@ -89,7 +89,7 @@ fundraising-api      POST /assistant
       guardrail.presidio.analyze  entities=[]
       guardrail.scan.output       pass
         guardrails  guardrail.nemo        pass
-        guardrails  guardrail.moderation  pass  (litellm /v1/moderations)
+        guardrails  guardrail.moderation  pass  (litellm /v1/chat/completions)
 ```
 
 ## What you built

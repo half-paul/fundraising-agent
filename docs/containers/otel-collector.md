@@ -6,7 +6,7 @@ New Relic / SIEM)**.
 
 | | |
 |---|---|
-| Image | `otel/opentelemetry-collector-contrib:0.160.0` |
+| Image | `otel/opentelemetry-collector-contrib:0.167.0` |
 | Ports | 14317 → 4317 (OTLP gRPC), 14318 → 4318 (OTLP HTTP) |
 | Depends on | `jaeger`, `phoenix` |
 | Config | `observability/otel-collector.yaml` (read-only mount) |

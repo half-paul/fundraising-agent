@@ -7,7 +7,7 @@ looks like an email, phone number or card number that was not one of this reques
 
 | | |
 |---|---|
-| Image | `mcr.microsoft.com/presidio-analyzer:latest` (resolved to `2.2.362` here; F13 says pin) |
+| Image | `mcr.microsoft.com/presidio-analyzer:2.2.362` |
 | Port | 15001 → 3000 |
 | Memory limit | 1.5 GB (spaCy model) |
 | Health | `GET /health` (start period 60 s) |

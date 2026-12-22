@@ -7,7 +7,7 @@ system of record), so instead of restoring, the runtime sends the draft and any 
 
 | | |
 |---|---|
-| Image | `mcr.microsoft.com/presidio-anonymizer:latest` (resolved `2.2.362`) |
+| Image | `mcr.microsoft.com/presidio-anonymizer:2.2.362` |
 | Port | 15002 → 3000 |
 | Memory limit | 512 MB |
 | Health | `GET /health` (start period 30 s) |

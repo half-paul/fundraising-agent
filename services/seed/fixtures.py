@@ -193,7 +193,7 @@ KEYS = {
     "seed-indexer": ("LITELLM_KEY_SEED_INDEXER", 5.0, "1d"),
 }
 # keys whose model access differs from the default (gpt-4o-mini, claude-sonnet, text-embedding-3-small)
-KEY_MODELS = {"guardrails": ["omni-moderation-latest", "gpt-4o-mini"]}  # moderation + NeMo self-check judge
+KEY_MODELS = {"guardrails": ["moderation", "judge-input", "judge-retrieved", "judge-output"]}  # moderation + NeMo judges
 KEYS["guardrails"] = ("LITELLM_KEY_GUARDRAILS", 5.0, "1d")
 
 # Seeded "preference" memory (Phase 8): kind=preference rows are never written by the agent (no save tool exists

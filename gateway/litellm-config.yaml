@@ -2,8 +2,8 @@
 model_list:
   - model_name: gpt-4o-mini
     litellm_params:
-      model: openai/gpt-4o-mini
-      api_key: os.environ/OPENAI_API_KEY
+      model: openrouter/openai/gpt-4o-mini
+      api_key: os.environ/OPENROUTER_API_KEY
 
   - model_name: claude-sonnet
     litellm_params:
@@ -23,16 +23,33 @@ model_list:
   #     model: bedrock/anthropic.claude-sonnet-4-5-20250929-v1:0
   #     aws_region_name: ca-central-1
 
-  # Output moderation for the guardrails service (keyed, budgeted, traced like any model call).
-  - model_name: omni-moderation-latest
+  # NeMo self-check judges, one route per scan stage so each model is chosen independently (.env, see docker-compose.yml).
+  - model_name: judge-input
     litellm_params:
-      model: openai/omni-moderation-latest
-      api_key: os.environ/OPENAI_API_KEY
+      model: os.environ/JUDGE_INPUT_MODEL
+      api_key: os.environ/OPENROUTER_API_KEY
+
+  - model_name: judge-retrieved
+    litellm_params:
+      model: os.environ/JUDGE_RETRIEVED_MODEL
+      api_key: os.environ/OPENROUTER_API_KEY
+
+  - model_name: judge-output
+    litellm_params:
+      model: os.environ/JUDGE_OUTPUT_MODEL
+      api_key: os.environ/OPENROUTER_API_KEY
+
+  # Output moderation for the guardrails service (keyed, budgeted, traced like any model call).
+  # Llama Guard is a chat model that answers safe / unsafe + S-codes; OpenRouter has no /moderations endpoint.
+  - model_name: moderation
+    litellm_params:
+      model: openrouter/meta-llama/llama-guard-4-12b
+      api_key: os.environ/OPENROUTER_API_KEY
 
   - model_name: text-embedding-3-small
     litellm_params:
-      model: openai/text-embedding-3-small
-      api_key: os.environ/OPENAI_API_KEY
+      model: openrouter/openai/text-embedding-3-small
+      api_key: os.environ/OPENROUTER_API_KEY
 
 litellm_settings:
   callbacks: ["otel"]

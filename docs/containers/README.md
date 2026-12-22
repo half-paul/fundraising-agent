@@ -31,9 +31,8 @@ Startup order (compose `depends_on`): `postgres`, `jaeger`, `phoenix` → `otel-
 healthy) → `nemo-guardrails`, `fundraising-api`, `payment-gateway`, `opa` → `guardrails` (waits for litellm + nemo healthy) →
 `agent-runtime` (waits for litellm + fundraising-api healthy, opa started). `make up` runs `docker compose up -d --wait`.
 
-Pinned images (2026-09-06): pgvector `0.8.6-pg16-trixie`, otel-collector-contrib `0.160.0`, jaeger `2.20.0`, phoenix
-`version-20.16.0`, litellm `v1.100.0`, opa `1.20.2`, nemoguardrails `0.24.0` (own image), presidio `latest` (resolved to
-`2.2.362` on this host; open finding F13 says pin it).
+Pinned images (2026-12-21): pgvector `0.8.7-pg16-trixie`, otel-collector-contrib `0.167.0`, jaeger `2.23.0`, phoenix
+`version-23.2.0`, litellm `v1.114.2`, opa `1.23.3`, nemoguardrails `0.25.0` (own image), presidio `2.2.362`.
 
 Fail-closed matrix (which request paths a container's outage stops):
 

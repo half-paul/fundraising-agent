@@ -8,8 +8,9 @@ reason anywhere. This script runs the same config in-process inside the nemo-gua
 The explained run is a slightly different prompt, so the two verdicts can disagree -- the script flags that.
 
 Run via:  make nemo-why TEXT='...'                       (input rail)
+          make nemo-why RAIL=retrieved TEXT='...'        (input rail, judged by the retrieved-documents judge)
           make nemo-why RAIL=output TEXT='bot reply...'  (output rail; user turn is "hi")
-Piped into the container on stdin; argv: <input|output> <text>.
+Piped into the container on stdin; argv: <input|retrieved|output> <text>.
 Verdicts are not deterministic -- run a borderline text a few times.
 """
 import asyncio
@@ -39,10 +40,11 @@ class _Reason(logging.Handler):
             reasons.append(msg.split("`", 1)[-1].rstrip("`."))
 
 
-def _rails(explain: bool) -> LLMRails:
+def _rails(rail: str, explain: bool) -> LLMRails:
     cfg = RailsConfig.from_path(CONFIG)
     # the server gets the gateway URL from MAIN_MODEL_BASE_URL; an in-process LLMRails needs it on the model
     cfg.models[0].parameters["base_url"] = GATEWAY
+    cfg.models[0].model = f"judge-{rail}"
     if explain:
         cfg.models[0].parameters["max_tokens"] = 80
         for p in cfg.prompts:
@@ -68,9 +70,9 @@ def main() -> None:
     else:
         messages, rt = [{"role": "user", "content": text}], RailType.INPUT
 
-    prod = asyncio.run(_check(_rails(False), messages, rt))
+    prod = asyncio.run(_check(_rails(rail, False), messages, rt))
     reasons.clear()
-    expl = asyncio.run(_check(_rails(True), messages, rt))
+    expl = asyncio.run(_check(_rails(rail, True), messages, rt))
 
     print("prod  :", prod.status.value, f"(rail: {prod.rail})" if prod.rail else "")
     print("judge :", reasons[-1] if reasons else "(no self-check reason -- blocked by another rail, e.g. injection detection)")

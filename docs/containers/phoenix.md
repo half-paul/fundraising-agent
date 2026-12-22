@@ -6,9 +6,10 @@ latency and model names side by side. This is where you prove the model never sa
 
 | | |
 |---|---|
-| Image | `arizephoenix/phoenix:version-20.16.0` |
+| Image | `arizephoenix/phoenix:version-23.2.0` |
 | Port | 16006 → 6006 (UI + OTLP HTTP ingest from the collector) |
 | Volume | `phoenixdata` mounted at `/mnt/data` (`PHOENIX_WORKING_DIR=/mnt/data`), survives restarts and image upgrades |
+| Auth | off: `PHOENIX_ENABLE_AUTH=false` (Phoenix 21+ turns it on by default in Docker; the collector and scripts send no API key) |
 | Project | `ai-control-plane-poc` (from the resource attribute every service sets) |
 
 ## What the runtime puts on LLM spans for Phoenix

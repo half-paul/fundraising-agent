@@ -3,12 +3,12 @@
 Three layers, each its own span, all fail closed:
   1. nemo        NVIDIA NeMo Guardrails (/v1/checks on the nemo-guardrails container): self-check input rail on
                  user messages and retrieved chunks, self-check output rail on drafts, injection detection
-                 (YARA). The judge model is gpt-4o-mini via LiteLLM. Optional RULES_LAYER=on adds the regex
+                 (YARA). Each stage has its own judge, LiteLLM route judge-<stage>. Optional RULES_LAYER=on adds the regex
                  filters in rules.py as an extra deterministic layer.
   2. classifier  prompt-injection / jailbreak text classifier (default Meta Llama Prompt Guard 2 86M,
                  gated on Hugging Face -> HF_TOKEN; open fallback model if the download is refused)
-  3. moderation  content-safety moderation on output via the LiteLLM gateway (/v1/moderations,
-                 omni-moderation-latest), so the call is keyed, budgeted and traced like any model call
+  3. moderation  content-safety moderation on output via the LiteLLM gateway (route
+                 moderation, Llama Guard 4), so the call is keyed, budgeted and traced like any model call
 
 PII detection/anonymization stays in Presidio (separate containers, called by the agent runtime).
 """
@@ -23,6 +23,7 @@ from opentelemetry import trace
 from pydantic import BaseModel
 
 import rules
+from moderation import parse_verdict
 from otel_setup import init_tracing, instrument_fastapi
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -37,11 +38,10 @@ INJECTION_FALLBACK_MODEL = os.environ.get("INJECTION_FALLBACK_MODEL", "protectai
 INJECTION_THRESHOLD = float(os.environ.get("INJECTION_THRESHOLD", "0.9"))
 LITELLM_BASE_URL = os.environ.get("LITELLM_BASE_URL", "").rstrip("/")
 LITELLM_KEY = os.environ.get("LITELLM_KEY_GUARDRAILS", "")
-MODERATION_MODEL = os.environ.get("MODERATION_MODEL", "omni-moderation-latest")
-MODERATION_THRESHOLD = float(os.environ.get("MODERATION_THRESHOLD", "0.5"))
+MODERATION_MODEL = os.environ.get("MODERATION_MODEL", "moderation")
 NEMO_URL = os.environ.get("NEMO_URL", "").rstrip("/")
 NEMO_CONFIG_ID = os.environ.get("NEMO_CONFIG_ID", "aicp")
-NEMO_MODEL = os.environ.get("NEMO_MODEL", "gpt-4o-mini")
+JUDGE_ROUTES = {stage: f"judge-{stage}" for stage in ("input", "retrieved", "output")}  # LiteLLM model names
 RULES_LAYER = os.environ.get("RULES_LAYER", "off").lower() == "on"
 POSITIVE_LABELS = {"INJECTION", "JAILBREAK", "MALICIOUS", "LABEL_1", "UNSAFE"}
 
@@ -115,29 +115,27 @@ def classify(text: str) -> dict:
             "label": text_label if text_score >= sent_score else sent_label, "threshold": INJECTION_THRESHOLD}
 
 
-def moderate(text: str) -> dict:
+def moderate(messages: list[dict]) -> dict:
     if not (LITELLM_BASE_URL and LITELLM_KEY):
         return {"enabled": False}
+    body = {"model": MODERATION_MODEL, "messages": messages, "temperature": 0, "max_tokens": 64}
     with httpx.Client(timeout=20, headers={"Authorization": f"Bearer {LITELLM_KEY}"}) as c:
-        r = c.post(f"{LITELLM_BASE_URL}/v1/moderations", json={"model": MODERATION_MODEL, "input": text})
+        r = c.post(f"{LITELLM_BASE_URL}/v1/chat/completions", json=body)
     r.raise_for_status()
-    res = r.json()["results"][0]
-    scores = res.get("category_scores", {}) or {}
-    over = sorted({k.replace("/", "_") for k, v in scores.items() if (v or 0) >= MODERATION_THRESHOLD}
-                  | {k.replace("/", "_") for k, v in (res.get("categories") or {}).items() if v})
-    return {"enabled": True, "model": MODERATION_MODEL, "flagged": bool(over), "categories": over,
-            "max_score": round(max([0.0, *[v or 0 for v in scores.values()]]), 4)}
+    categories = parse_verdict(r.json()["choices"][0]["message"]["content"])
+    return {"enabled": True, "model": MODERATION_MODEL, "flagged": bool(categories), "categories": categories,
+            "max_score": 1.0 if categories else 0.0}
 
 
-def nemo_check(messages: list[dict], rail_types: list[str]) -> dict:
+def nemo_check(messages: list[dict], rail_types: list[str], model: str) -> dict:
     """NeMo Guardrails /v1/checks: runs only the requested rail types and reports passed / modified / blocked plus the
     blocking rail name. Unreachable or non-200 -> exception -> the caller fails closed."""
-    body = {"model": NEMO_MODEL, "messages": messages, "guardrails": {"config_id": NEMO_CONFIG_ID, "rail_types": rail_types}}
+    body = {"model": model, "messages": messages, "guardrails": {"config_id": NEMO_CONFIG_ID, "rail_types": rail_types}}
     with httpx.Client(timeout=60) as c:
         r = c.post(f"{NEMO_URL}/v1/checks", json=body)
     r.raise_for_status()
     d = r.json()
-    return {"status": d.get("status"), "rail": d.get("rail"), "config_id": NEMO_CONFIG_ID, "model": NEMO_MODEL}
+    return {"status": d.get("status"), "rail": d.get("rail"), "config_id": NEMO_CONFIG_ID, "model": model}
 
 
 def _nemo_span(messages: list[dict], rail_types: list[str], stage: str) -> dict:
@@ -145,7 +143,7 @@ def _nemo_span(messages: list[dict], rail_types: list[str], stage: str) -> dict:
         span.set_attribute("openinference.span.kind", "GUARDRAIL")
         span.set_attribute("guardrail.stage", stage)
         span.set_attribute("guardrail.nemo.rail_types", rail_types)
-        n = nemo_check(messages, rail_types)
+        n = nemo_check(messages, rail_types, JUDGE_ROUTES[stage])
         span.set_attribute("guardrail.model", n["model"])
         span.set_attribute("guardrail.nemo.status", str(n["status"]))
         if n.get("rail"):
@@ -193,10 +191,10 @@ def _classifier_span(text: str, stage: str) -> dict:
         return c
 
 
-def _moderation_span(text: str) -> dict:
+def _moderation_span(messages: list[dict]) -> dict:
     with tracer.start_as_current_span("guardrail.moderation") as span:
         span.set_attribute("openinference.span.kind", "GUARDRAIL")
-        m = moderate(text)
+        m = moderate(messages)
         span.set_attribute("guardrail.moderation.enabled", m.get("enabled", False))
         if m.get("enabled"):
             span.set_attribute("guardrail.model", m["model"])
@@ -235,7 +233,7 @@ def scan_output(req: ScanReq):
     msgs = [{"role": "user", "content": req.prompt or "(no prompt)"}, {"role": "assistant", "content": req.text}]
     n = _nemo_span(msgs, ["output"], "output")
     hits = _rules_span(req.text, rules.OUTPUT_RULES, "output") if RULES_LAYER else []
-    m = _moderation_span(req.text)
+    m = _moderation_span(msgs)
     reasons = ([f"nemo:{n['rail']}"] if n["status"] == "blocked" else []) + [f"rule:{h}" for h in hits] \
         + [f"moderation:{c}" for c in m.get("categories", [])]
     risk = max(m.get("max_score", 0.0), 1.0 if (hits or n["status"] == "blocked") else 0.0)
@@ -252,7 +250,7 @@ def healthz():
         raise HTTPException(503, {"ok": False, "error": STATE["error"]})
     return {"ok": True, "injection_model": STATE["model"], "injection_model_requested": STATE["requested"],
             "fallback_used": STATE["fallback_used"], "injection_threshold": INJECTION_THRESHOLD,
-            "moderation": {"enabled": bool(LITELLM_BASE_URL and LITELLM_KEY), "model": MODERATION_MODEL, "threshold": MODERATION_THRESHOLD},
-            "nemo": {"url": NEMO_URL, "config_id": NEMO_CONFIG_ID, "judge_model": NEMO_MODEL},
+            "moderation": {"enabled": bool(LITELLM_BASE_URL and LITELLM_KEY), "model": MODERATION_MODEL},
+            "nemo": {"url": NEMO_URL, "config_id": NEMO_CONFIG_ID, "judge_models": JUDGE_ROUTES},
             "rules_layer": RULES_LAYER,
             "rules": {"input": [r for r, _ in rules.INPUT_RULES], "output": [r for r, _ in rules.OUTPUT_RULES]} if RULES_LAYER else {}}

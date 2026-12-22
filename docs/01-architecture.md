@@ -78,7 +78,7 @@ is a deny.
 
 ## Trade-offs
 
-- **LLM-judged rails cost latency and are not deterministic.** Each NeMo self-check is a `gpt-4o-mini` call (~0.5 to 4 s
+- **LLM-judged rails cost latency and are not deterministic.** Each NeMo self-check is an LLM call (~0.5 to 4 s
   in the traces captured). An assistant question with one RAG tool call makes about six judge calls. The classifier and
   moderation layers are the deterministic floor; NeMo is the layer that understands intent. The trade was accepted
   because it makes the guardrails explainable (`nemo:self check input`) and swappable (prompts are a bind-mounted YAML).

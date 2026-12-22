@@ -25,7 +25,7 @@ x-py-health: &py-health
 services:
   # ---------------- data + observability ----------------
   postgres:
-    image: pgvector/pgvector:${PGVECTOR_TAG:-0.8.6-pg16-trixie}
+    image: pgvector/pgvector:${PGVECTOR_TAG:-0.8.7-pg16-trixie}
     environment:
       POSTGRES_USER: poc
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-poc}
@@ -41,7 +41,7 @@ services:
       retries: 20
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:${OTEL_COLLECTOR_TAG:-0.160.0}
+    image: otel/opentelemetry-collector-contrib:${OTEL_COLLECTOR_TAG:-0.167.0}
     command: ["--config=/etc/otelcol/config.yaml"]
     volumes:
       - ./observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
@@ -50,27 +50,31 @@ services:
     depends_on: [jaeger, phoenix]
 
   jaeger:
-    image: jaegertracing/jaeger:${JAEGER_TAG:-2.20.0}
+    image: jaegertracing/jaeger:${JAEGER_TAG:-2.23.0}
     ports: ["16686:16686"]
 
   phoenix:
-    image: arizephoenix/phoenix:${PHOENIX_TAG:-version-20.16.0}
+    image: arizephoenix/phoenix:${PHOENIX_TAG:-version-23.2.0}
     # Working dir must NOT be /phoenix: the image keeps its own venv at /phoenix/.venv (PYTHONPATH), so a volume mounted
     # there shadows every image upgrade with the venv copied at first start (20.8.0 kept running under a 20.11.0 tag).
     environment:
       PHOENIX_WORKING_DIR: /mnt/data
+      PHOENIX_ENABLE_AUTH: "false"   # Phoenix 21+ enables auth by default in Docker; local POC, the collector and scripts send no API key
     ports: ["16006:6006"]
     volumes:
       - phoenixdata:/mnt/data
 
   # ---------------- AI gateway ----------------
   litellm:
-    image: ghcr.io/berriai/litellm:${LITELLM_TAG:-v1.100.0}
+    image: ghcr.io/berriai/litellm:${LITELLM_TAG:-v1.114.2}
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     environment:
-      OPENAI_API_KEY: ${OPENAI_API_KEY}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Guardrail judges: any OpenRouter model as openrouter/<vendor>/<model>. Apply with `docker compose up -d litellm`.
+      JUDGE_INPUT_MODEL: ${JUDGE_INPUT_MODEL:-openrouter/openai/gpt-4o-mini}
+      JUDGE_RETRIEVED_MODEL: ${JUDGE_RETRIEVED_MODEL:-openrouter/openai/gpt-4o-mini}
+      JUDGE_OUTPUT_MODEL: ${JUDGE_OUTPUT_MODEL:-openrouter/openai/gpt-4o-mini}
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
       LITELLM_SALT_KEY: ${LITELLM_SALT_KEY}
       DATABASE_URL: postgresql://poc:${POSTGRES_PASSWORD:-poc}@postgres:5432/litellm
@@ -125,7 +129,7 @@ services:
 
   # ---------------- policy engine ----------------
   opa:
-    image: openpolicyagent/opa:${OPA_TAG:-1.20.2}
+    image: openpolicyagent/opa:${OPA_TAG:-1.23.3}
     # Token-authenticated API (CSO F3): system.authz decides who may do what with OPA itself. Not published on the host;
     # inspect via `make opa-query INPUT='{...}'` (runs inside agent-runtime with its token) or `make opa-data PATH=roles`.
     command: ["run", "--server", "--addr", ":8181", "--authentication=token", "--authorization=basic",
@@ -152,11 +156,9 @@ services:
       INJECTION_THRESHOLD: ${INJECTION_THRESHOLD:-0.9}
       LITELLM_BASE_URL: http://litellm:4000
       LITELLM_KEY_GUARDRAILS: ${LITELLM_KEY_GUARDRAILS}
-      MODERATION_MODEL: omni-moderation-latest
-      MODERATION_THRESHOLD: ${MODERATION_THRESHOLD:-0.5}
+      MODERATION_MODEL: moderation
       NEMO_URL: http://nemo-guardrails:8010
       NEMO_CONFIG_ID: aicp
-      NEMO_MODEL: gpt-4o-mini
       RULES_LAYER: ${RULES_LAYER:-off}
     volumes:
       - guardrails-cache:/cache
@@ -176,8 +178,8 @@ services:
       start_period: 300s
 
   nemo-guardrails:
-    # NVIDIA NeMo Guardrails server: self-check input/output rails + injection detection, judged by gpt-4o-mini
-    # through the LiteLLM gateway (guardrails virtual key). Called only by the guardrails service (/v1/checks).
+    # NVIDIA NeMo Guardrails server: self-check input/output rails + injection detection, judged through the
+    # LiteLLM gateway by the judge-<stage> routes (guardrails virtual key). Called only by the guardrails service (/v1/checks).
     build: { context: ./services, dockerfile: nemo-guardrails/Dockerfile }
     environment:
       <<: *otel-env
@@ -207,7 +209,7 @@ services:
       start_period: 60s
 
   presidio-analyzer:
-    image: mcr.microsoft.com/presidio-analyzer:${PRESIDIO_TAG:-latest}
+    image: mcr.microsoft.com/presidio-analyzer:${PRESIDIO_TAG:-2.2.362}
     ports: ["15001:3000"]
     deploy:
       resources:
@@ -221,7 +223,7 @@ services:
       start_period: 60s
 
   presidio-anonymizer:
-    image: mcr.microsoft.com/presidio-anonymizer:${PRESIDIO_TAG:-latest}
+    image: mcr.microsoft.com/presidio-anonymizer:${PRESIDIO_TAG:-2.2.362}
     ports: ["15002:3000"]
     deploy:
       resources:

@@ -109,6 +109,8 @@ def keys():
                         aliases.add(k.get("key_alias"))
             for alias, (env, budget, duration) in F.KEYS.items():
                 if alias in aliases:
+                    if alias in F.KEY_MODELS:  # keep an already-created key's model list in step with the fixture
+                        c.post(f"{LITELLM}/key/update", json={"key": os.environ[env], "models": F.KEY_MODELS[alias]}).raise_for_status()
                     continue
                 body = {"key": os.environ[env], "key_alias": alias, "max_budget": budget, "budget_duration": duration,
                         "models": F.KEY_MODELS.get(alias, ["gpt-4o-mini", "claude-sonnet", "text-embedding-3-small"]),
@@ -192,7 +194,7 @@ if __name__ == "__main__":
         try:
             index()
         except Exception as e:  # noqa: BLE001
-            # Embeddings need a working OPENAI_API_KEY behind LiteLLM. Everything else is seeded; re-run
+            # Embeddings need a working OPENROUTER_API_KEY behind LiteLLM. Everything else is seeded; re-run
             # `python seed.py index` once the key is in .env.
             print(f"seed.index FAILED (non-fatal): {type(e).__name__}: {str(e)[:300]}", file=sys.stderr)
     elif cmd == "schema":

@@ -24,8 +24,8 @@ jailbreaks, secrets, exfiltration shapes, moderation categories.
 | `INJECTION_FALLBACK_MODEL` | `protectai/deberta-v3-base-prompt-injection-v2` | loaded when the primary cannot be (this is what runs on this host today) |
 | `INJECTION_THRESHOLD` | `0.9` | classifier score at or above which the stage reports a hit |
 | `LITELLM_BASE_URL`, `LITELLM_KEY_GUARDRAILS` | | moderation goes through the gateway with the `guardrails` virtual key |
-| `MODERATION_MODEL`, `MODERATION_THRESHOLD` | `omni-moderation-latest`, `0.5` | |
-| `NEMO_URL`, `NEMO_CONFIG_ID`, `NEMO_MODEL` | `http://nemo-guardrails:8010`, `aicp`, `gpt-4o-mini` | |
+| `MODERATION_MODEL` | `moderation` | LiteLLM route, Llama Guard 4; see [litellm.md](litellm.md) |
+| `NEMO_URL`, `NEMO_CONFIG_ID` | `http://nemo-guardrails:8010`, `aicp` | the judge is LiteLLM route `judge-<stage>`, see [litellm.md](litellm.md) |
 | `RULES_LAYER` | `off` | `on` adds the regex rules as an extra deterministic layer and reports `rule:<id>` reasons |
 
 ## Interface
@@ -56,8 +56,9 @@ All three take `{"text": "...", "prompt": "..."?}` and return the same envelope:
    fallback model scored the bare token as markup injection (`email me at <EMAIL_ADDRESS_1>` 0.988 vs 0.002 for a literal
    address, 2026-09-07), which blocked every story input carrying a contact line. NeMo and the rules layer still see the
    real tokens.
-3. **Moderation** (`guardrail.moderation`, output only): `POST litellm/v1/moderations`; categories at or above the threshold,
-   or flagged by the provider, become `moderation:<category>` reasons.
+3. **Moderation** (`guardrail.moderation`, output only): `POST litellm/v1/chat/completions` on route `moderation`
+   with the prompt and draft; Llama Guard answers `safe` or `unsafe` plus hazard codes, which become `moderation:S<n>` reasons.
+   No score: `max_score` is 0 or 1. Any other reply raises → the runtime fails closed.
 4. **Rules** (`guardrail.rules`, opt-in): `rules.py`. Input/retrieved: `instruction_override`, `system_prompt_exfil`,
    `role_hijack`, `tool_coercion`, `exfil_instruction`, `fake_chat_marker`, `hidden_unicode`, `encoded_payload`. Output:
    `secret_aws_access_key`, `secret_openai_style_key`, `secret_jwt`, `secret_private_key`, `secret_bearer_token`,

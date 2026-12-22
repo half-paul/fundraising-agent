@@ -5,7 +5,7 @@ Jaeger v2, all-in-one, in-memory storage. The waterfall view of every request ac
 
 | | |
 |---|---|
-| Image | `jaegertracing/jaeger:2.20.0` |
+| Image | `jaegertracing/jaeger:2.23.0` |
 | Port | 16686 → 16686 (UI + API); OTLP gRPC 4317 internal (from the collector) |
 | Storage | memory: traces vanish on `make down` |
 
@@ -22,8 +22,8 @@ Jaeger v2, all-in-one, in-memory storage. The waterfall view of every request ac
 
 ## API used by the tests
 
-`GET /api/traces?service=<name>&lookback=6h&limit=500` and `GET /api/traces/<id>`. `scripts/test_traces.py` and
-`scripts/check_gate.py` use these for the PCI-scope, PII-canary and content-minimization assertions and for the hour-one
+`GET /api/v3/traces?query.service_name=<name>&...` and `GET /api/v3/traces/<id>`, read through `scripts/jaeger.py` (Jaeger
+2.21 removed the v1 `/api/traces` endpoints). `scripts/test_traces.py` and `scripts/check_gate.py` use these for the PCI-scope, PII-canary and content-minimization assertions and for the hour-one
 gate (LiteLLM spans nested under the runtime span).
 
 ## When it is down
